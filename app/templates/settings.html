@@ -19,6 +19,8 @@
       <small>Only posts published within this window are considered. Default 24 hours.</small></label>
     <label>Results per search <input name="results_per_query" type="number" min="10" max="500" value="{{ s.results_per_query }}">
       <small>Maximum results requested from an indexer per keyword. Most indexers cap this at 100.</small></label>
+    <label>Delay between searches (seconds) <input name="search_delay_seconds" type="number" min="0" max="3600" value="{{ s.search_delay_seconds }}">
+      <small>Minimum wait between two searches to the same indexer, so it isn't spammed. Each indexer is timed separately. 0 = no delay. Default 10.</small></label>
   </fieldset>
 
   <fieldset>

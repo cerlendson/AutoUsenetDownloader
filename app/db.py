@@ -99,6 +99,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "search_window_hours": 24,
     "monitor_interval_seconds": 60,
     "results_per_query": 100,
+    "search_delay_seconds": 10,  # minimum gap between searches to the same indexer
     # NZBGet connection
     "nzbget_host": "nzbget",
     "nzbget_port": 6789,

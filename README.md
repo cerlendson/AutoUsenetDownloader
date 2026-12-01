@@ -94,7 +94,7 @@ For every enabled profile, every allowed indexer (highest priority first), and e
 3. Checks whether the release has already been processed (see below). If it has, the release is skipped.
 4. Downloads the NZB, checks again on the NZB's contents, and sends it to NZBGet. It records the NZBGet ID, the status and the queue date.
 
-Scheduled scans wait 1 second between searches so the indexer API isn't hammered. Manual scans (**Scan now**) run without the pause.
+To avoid spamming an indexer, the app waits a minimum number of seconds between two searches to the same indexer (**Settings → Delay between searches**, default 10 seconds, 0 turns it off). Each indexer is timed separately, and the gap is kept across scans, including manual scans (**Scan now**). Every keyword variant counts as a search, so a profile with many keywords takes longer to scan with a bigger delay.
 
 ### Duplicate prevention
 

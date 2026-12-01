@@ -79,20 +79,48 @@ def _default_indexer_factory(ix: dict[str, Any]) -> NewznabClient:
     return NewznabClient(ix["api_url"], ix["api_key"])
 
 
+class SearchThrottle:
+    """Enforce a minimum gap between searches to the same indexer.
+
+    The time of each indexer's last search is remembered across scans (for as
+    long as the process runs), so back-to-back scans can't burst an indexer
+    either. Different indexers are tracked separately.
+    """
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self.clock = clock
+        self.last: dict[int, float] = {}
+
+    def wait(self, indexer_id: int, delay: float, sleep: Callable[[float], None]) -> None:
+        prev = self.last.get(indexer_id)
+        if delay > 0 and prev is not None:
+            remaining = prev + delay - self.clock()
+            if remaining > 0:
+                sleep(remaining)
+        self.last[indexer_id] = self.clock()
+
+
+# Shared by every scan in this process (the worker runs all scans).
+_throttle = SearchThrottle()
+
+
 def run_scan(now: datetime | None = None,
              indexer_factory: IndexerFactory = _default_indexer_factory,
              nzbget_factory: NZBGetFactory = NZBGetClient.from_settings,
              profile_ids: list[int] | None = None,
-             pause_seconds: float = 0.0,
-             sleep: Callable[[float], None] = time.sleep) -> ScanStats:
+             delay_seconds: float | None = None,
+             sleep: Callable[[float], None] = time.sleep,
+             throttle: SearchThrottle | None = None) -> ScanStats:
     """Run one scan.
 
-    pause_seconds: wait this long between indexer searches (used by scheduled
-    scans so the indexer API isn't hammered; manual scans pass 0).
+    delay_seconds: minimum time between two searches to the same indexer.
+    Defaults to the "search_delay_seconds" setting.
     """
     now = now or db.utcnow()
-    searched_once = False
     settings = db.get_settings()
+    if delay_seconds is None:
+        delay_seconds = max(0.0, float(settings.get("search_delay_seconds") or 0))
+    throttle = throttle or _throttle
     window_hours = float(settings.get("search_window_hours") or 24)
     cutoff = now - timedelta(hours=window_hours)
     max_age_days = max(1, math.ceil(window_hours / 24))
@@ -151,9 +179,7 @@ def run_scan(now: datetime | None = None,
                     # results so a post found by several variants is handled once.
                     merged: dict[str, Release] = {}
                     for query in term.queries:
-                        if pause_seconds and searched_once:
-                            sleep(pause_seconds)
-                        searched_once = True
+                        throttle.wait(ix["id"], delay_seconds, sleep)
                         stats.queries += 1
                         try:
                             found = client.search(query, wanted_ids or None, max_age_days, limit)

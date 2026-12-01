@@ -583,6 +583,7 @@ async def settings_save(request: Request):
         "search_window_hours": _int(form.get("search_window_hours"), 24, 1, 24 * 365),
         "monitor_interval_seconds": _int(form.get("monitor_interval_seconds"), 60, 10, 3600),
         "results_per_query": _int(form.get("results_per_query"), 100, 10, 500),
+        "search_delay_seconds": _int(form.get("search_delay_seconds"), 10, 0, 3600),
         "move_completed": _bool(form.get("move_completed")),
         "target_dir": str(form.get("target_dir", "")).strip() or "/target",
         "target_subfolder_per_profile": _bool(form.get("target_subfolder_per_profile")),

@@ -9,7 +9,8 @@ from tests.fakes import FakeIndexer, FakeNZBGet, ago
 
 
 def setup(fresh_db, items_by_indexer, keywords="Beatles\n\"Michael Jackson\"", cats=("audio",)):
-    fresh_db.set_settings({"nzbget_host": "nzbget", "nzbget_username": "nzbget", "nzbget_password": "secret"})
+    fresh_db.set_settings({"nzbget_host": "nzbget", "nzbget_username": "nzbget", "nzbget_password": "secret",
+                           "search_delay_seconds": 0})
     fakes = {}
     with db.connect() as conn:
         for prio, (name, items) in enumerate(items_by_indexer.items(), start=1):
@@ -148,18 +149,54 @@ def test_variant_searches_are_merged_and_queued_once(fresh_db):
     assert len(nz.appended) == 2
 
 
-def test_scheduled_scans_pause_between_searches_manual_do_not(fresh_db):
-    fakes, nz, _, nz_factory = setup(fresh_db, {"geek": ITEMS}, keywords="Beatles\nMichael Jackson")
-    ix = fakes[1]
-    factory = lambda i: NewznabClient(i["api_url"], i["api_key"], transport=httpx.MockTransport(ix.handler))  # noqa: E731
-    pauses = []
+class FakeClock:
+    def __init__(self):
+        self.now = 1000.0
+        self.sleeps = []
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(round(seconds, 3))
+        self.now += seconds
+
+
+def test_search_delay_is_enforced_per_indexer(fresh_db):
+    fakes, nz, _, nz_factory = setup(fresh_db, {"geek": [], "slug": []}, keywords="Beatles\nMichael Jackson")
+    fresh_db.set_settings({"search_delay_seconds": 10})
+
+    def factory(i):
+        return NewznabClient(i["api_url"], i["api_key"], transport=httpx.MockTransport(fakes[i["id"]].handler))
+
+    clock = FakeClock()
+    throttle = searcher.SearchThrottle(clock=clock)
     stats = searcher.run_scan(indexer_factory=factory, nzbget_factory=nz_factory,
-                              pause_seconds=1.0, sleep=pauses.append)
-    assert stats.queries == 4  # Beatles + 3 variants of Michael Jackson
-    assert pauses == [1.0, 1.0, 1.0]  # between searches, not before the first
-    pauses.clear()
-    searcher.run_scan(indexer_factory=factory, nzbget_factory=nz_factory, pause_seconds=0.0, sleep=pauses.append)
-    assert pauses == []
+                              sleep=clock.sleep, throttle=throttle)
+    # 4 searches per indexer (Beatles + 3 variants of Michael Jackson); the
+    # first search on each indexer doesn't wait, the next three wait 10 s each.
+    assert stats.queries == 8
+    assert clock.sleeps == [10.0] * 6
+    assert len(fakes[1].queries) == 4 and len(fakes[2].queries) == 4
+
+    # The gap carries over to the next scan and only the remaining part is
+    # waited. 4 s later, slug's last search was 4 s ago, but by the time geek
+    # is done (30 s) its gap has passed too, so the pattern repeats.
+    clock.now += 4
+    clock.sleeps.clear()
+    searcher.run_scan(indexer_factory=factory, nzbget_factory=nz_factory, sleep=clock.sleep, throttle=throttle)
+    assert clock.sleeps == [10.0] * 6
+    clock.sleeps.clear()
+    throttle.wait(1, 10, clock.sleep)  # geek: 30 s since its last search, no wait
+    clock.now += 4
+    throttle.wait(2, 10, clock.sleep)  # slug: only 4 s since its last search
+    assert clock.sleeps == [6.0]
+
+    # 0 turns the delay off.
+    fresh_db.set_settings({"search_delay_seconds": 0})
+    clock.sleeps.clear()
+    searcher.run_scan(indexer_factory=factory, nzbget_factory=nz_factory, sleep=clock.sleep, throttle=throttle)
+    assert clock.sleeps == []
 
 
 def test_profile_keywords_saved_sorted(fresh_db):

@@ -22,9 +22,6 @@ def _handle_stop(signum, frame):  # noqa: ARG001
     _stop = True
 
 
-SCHEDULED_PAUSE_SECONDS = 1.0
-
-
 def _pause(seconds: float) -> None:
     """Sleep between searches, keeping the dashboard heartbeat fresh."""
     time.sleep(seconds)
@@ -41,8 +38,7 @@ def scan_once(manual: bool = False) -> None:
     started = db.utcnow()
     log.info("Starting %s scan", "manual" if manual else "scheduled")
     try:
-        stats = run_scan(now=started, sleep=_pause,
-                         pause_seconds=0.0 if manual else SCHEDULED_PAUSE_SECONDS)
+        stats = run_scan(now=started, sleep=_pause)
         summary = stats.summary()
         level = "warning" if stats.errors else "info"
     except Exception as exc:  # keep the worker alive whatever happens
