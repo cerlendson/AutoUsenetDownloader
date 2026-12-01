@@ -24,6 +24,8 @@ main { max-width: 1300px; margin: 0 auto; padding: 24px; }
 footer { text-align: center; color: var(--muted); font-size: 12px; padding: 24px; }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .page-head h1 { margin: 0; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0 10px; }
+.section-head h2 { margin: 0; }
 .muted, .sub { color: var(--muted); }
 .sub { font-size: 12px; }
 .small { font-size: 12px; }

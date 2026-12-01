@@ -108,6 +108,8 @@ A release counts as already processed if any of these match a release in the his
 
 Because indexers are searched in priority order, a release listed on several indexers is taken from the highest-priority one. Failed downloads stay in the history, so they aren't grabbed again automatically. To allow a release again, go to **Downloads** and click **Remove**. If NZBGet refuses an NZB, nothing is recorded, so the next scan retries it.
 
+To tidy up the lists, click **Clear** under Recent downloads on the dashboard, or **Clear finished** on the Downloads page. This hides completed and failed downloads (ones still in progress stay listed) but keeps them in the history, so they are still never downloaded again. Click **Show cleared** on the Downloads page to see them.
+
 ### NZBGet monitoring
 
 Every 60 seconds by default, the worker asks NZBGet for its queue and history. It only looks up the NZBGet IDs this app queued, so downloads you add to NZBGet yourself are never touched. Each tracked download moves through these statuses:

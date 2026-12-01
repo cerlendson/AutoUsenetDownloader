@@ -207,3 +207,30 @@ def test_profile_keywords_saved_sorted(fresh_db):
                                        "keywords": "Zappa\r\nabba\r\nMetallica", "action": "save"})
     with db.connect() as conn:
         assert conn.execute("SELECT keywords FROM profiles WHERE name='P'").fetchone()[0] == "abba\nMetallica\nZappa"
+
+
+def test_clearing_downloads_list_still_prevents_duplicates(fresh_db):
+    from fastapi.testclient import TestClient
+
+    from app.web import app
+    fakes, nz, scan, _ = setup(fresh_db, {"geek": ITEMS})
+    assert scan().queued == 3
+    with db.connect() as conn:
+        conn.execute("UPDATE downloads SET status = 'completed'")
+        conn.execute("UPDATE downloads SET status = 'queued' WHERE title = 'Rare Beatles Collection'")
+    with TestClient(app) as c:
+        r = c.post("/downloads/clear", data={"back": "/"})
+        assert r.status_code == 200 and "Cleared 2 finished" in r.text
+        # dashboard list no longer shows the cleared items, but in-progress ones stay
+        row = '<td class="title">{}'
+        assert row.format("The Beatles - Abbey Road") not in r.text
+        assert row.format("Rare Beatles Collection") in r.text
+        page = c.get("/downloads").text
+        assert row.format("The Beatles - Abbey Road") not in page and "2 cleared item(s) hidden" in page
+        assert row.format("The Beatles - Abbey Road") in c.get("/downloads?cleared=1").text
+    with db.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM downloads").fetchone()[0] == 3
+    # the next scan sees the same releases and must not grab any of them again
+    stats = scan()
+    assert stats.queued == 0 and stats.duplicates == 3
+    assert len(nz.appended) == 3

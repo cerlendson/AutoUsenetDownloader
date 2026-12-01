@@ -179,12 +179,12 @@ def dashboard_stats() -> dict[str, Any]:
             "downloads_today": one("SELECT COUNT(*) FROM downloads WHERE queued_at >= ?",
                                    db.iso(midnight)),
             "active": one("SELECT COUNT(*) FROM downloads WHERE status IN ('queued','downloading','processing')"),
-            "failed": one("SELECT COUNT(*) FROM downloads WHERE status = 'failed'"),
-            "completed": one("SELECT COUNT(*) FROM downloads WHERE status = 'completed'"),
+            "failed": one("SELECT COUNT(*) FROM downloads WHERE status = 'failed' AND cleared_at IS NULL"),
+            "completed": one("SELECT COUNT(*) FROM downloads WHERE status = 'completed' AND cleared_at IS NULL"),
             "total": one("SELECT COUNT(*) FROM downloads"),
         }
         recent = db.rows_to_dicts(conn.execute(
-            "SELECT * FROM downloads ORDER BY id DESC LIMIT 10").fetchall())
+            "SELECT * FROM downloads WHERE cleared_at IS NULL ORDER BY id DESC LIMIT 10").fetchall())
         activity = db.rows_to_dicts(conn.execute(
             "SELECT * FROM activity ORDER BY id DESC LIMIT 15").fetchall())
     hb = db.parse_iso(s.get("worker_heartbeat"))
@@ -524,10 +524,12 @@ async def nzbget_save(request: Request):
 # ---------------------------------------------------------------- downloads
 
 @app.get("/downloads", response_class=HTMLResponse)
-def downloads_page(request: Request, status: str = "", q: str = "", page: int = 1):
+def downloads_page(request: Request, status: str = "", q: str = "", page: int = 1, cleared: int = 0):
     page = max(1, page)
     per_page = 50
     where, params = [], []
+    if not cleared:
+        where.append("cleared_at IS NULL")
     if status == "active":
         where.append("status IN ('queued','downloading','processing')")
     elif status:
@@ -542,9 +544,24 @@ def downloads_page(request: Request, status: str = "", q: str = "", page: int = 
         rows = db.rows_to_dicts(conn.execute(
             f"SELECT * FROM downloads {clause} ORDER BY id DESC LIMIT ? OFFSET ?",
             (*params, per_page, (page - 1) * per_page)).fetchall())
+        hidden = conn.execute("SELECT COUNT(*) FROM downloads WHERE cleared_at IS NOT NULL").fetchone()[0]
     pages = max(1, (total + per_page - 1) // per_page)
     return render(request, "downloads.html", downloads=rows, status=status, q=q, page=page,
-                  pages=pages, total=total)
+                  pages=pages, total=total, cleared=cleared, hidden=hidden)
+
+
+@app.post("/downloads/clear")
+def downloads_clear(back: str = Form("/downloads")):
+    """Hide finished downloads from the lists. Rows are kept for duplicate checks."""
+    with db.connect() as conn:
+        n = conn.execute(
+            "UPDATE downloads SET cleared_at = ? WHERE cleared_at IS NULL AND status IN ('completed','failed')",
+            (db.iso(db.utcnow()),)).rowcount
+    if n:
+        db.log_activity(f"Cleared {n} finished download(s) from the list; they still count for duplicate checks")
+    back = back if back in ("/", "/downloads") else "/downloads"
+    return redirect(back, f"Cleared {n} finished download(s). They won't be downloaded again."
+                    if n else "Nothing to clear. Downloads still in progress stay listed.")
 
 
 @app.post("/downloads/{dl_id}/forget")

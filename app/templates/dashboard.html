@@ -38,7 +38,9 @@
 
 <div class="two-col">
   <section>
-    <h2>Recent downloads</h2>
+    <div class="section-head"><h2>Recent downloads</h2>
+      {% if recent %}<form method="post" action="/downloads/clear" onsubmit="return confirm('Clear finished downloads from the list? They will still never be downloaded again.')">
+        <input type="hidden" name="back" value="/"><button class="btn">Clear</button></form>{% endif %}</div>
     {% if recent %}
     <table>
       <thead><tr><th>Release</th><th>Profile</th><th>Status</th><th>Queued</th></tr></thead>
@@ -49,7 +51,7 @@
       {% endfor %}
       </tbody>
     </table>
-    {% else %}<p class="muted">Nothing downloaded yet.</p>{% endif %}
+    {% else %}<p class="muted">Nothing to show. <a href="/downloads?cleared=1">All downloads →</a></p>{% endif %}
   </section>
   <section>
     <h2>Activity</h2>

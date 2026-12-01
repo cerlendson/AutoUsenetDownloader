@@ -92,6 +92,12 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX ix_activity_ts ON activity(ts);
     """,
+    # 2: "Clear" on the downloads lists hides rows instead of deleting them, so
+    # duplicate checks (which read every row) still see cleared downloads.
+    """
+    ALTER TABLE downloads ADD COLUMN cleared_at TEXT;
+    CREATE INDEX ix_dl_cleared ON downloads(cleared_at);
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {

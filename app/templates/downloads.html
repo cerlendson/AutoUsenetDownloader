@@ -1,22 +1,28 @@
 {% extends "base.html" %}
 {% from "_status.html" import badge %}
 {% block content %}
-<div class="page-head"><h1>Downloads</h1></div>
+<div class="page-head"><h1>Downloads</h1>
+  <form method="post" action="/downloads/clear" onsubmit="return confirm('Clear finished downloads from the list? They will still never be downloaded again.')">
+    <input type="hidden" name="back" value="/downloads"><button class="btn">Clear finished</button></form></div>
 <form method="get" class="filters">
   {% for v, l in [('', 'All'), ('active', 'Active'), ('queued','Queued'), ('downloading','Downloading'), ('processing','Processing'), ('completed','Completed'), ('failed','Failed')] %}
-    <a class="btn {{ 'primary' if status == v }}" href="?status={{ v }}&q={{ q|urlencode }}">{{ l }}</a>
+    <a class="btn {{ 'primary' if status == v }}" href="?status={{ v }}&q={{ q|urlencode }}&cleared={{ cleared }}">{{ l }}</a>
   {% endfor %}
   <input type="hidden" name="status" value="{{ status }}">
+  <input type="hidden" name="cleared" value="{{ cleared }}">
   <input name="q" value="{{ q }}" placeholder="Search titles or profiles">
   <button class="btn">Search</button>
 </form>
-<p class="muted">{{ total }} item(s). Only downloads sent by this app are listed. Removing an item from history lets it be downloaded again.</p>
+<p class="muted">{{ total }} item(s). Only downloads sent by this app are listed.
+  {% if cleared %}Including cleared items. <a href="?status={{ status }}&q={{ q|urlencode }}">Hide cleared</a>.
+  {% elif hidden %}{{ hidden }} cleared item(s) hidden. <a href="?status={{ status }}&q={{ q|urlencode }}&cleared=1">Show cleared</a>.{% endif %}
+  Clearing hides finished items but still blocks them from being downloaded again. Removing an item from history lets it be downloaded again.</p>
 <table>
   <thead><tr><th>Release</th><th>Profile</th><th>Indexer</th><th>Size</th><th>Status</th><th>NZBGet</th><th>Queued</th><th>Completed folder</th><th></th></tr></thead>
   <tbody>
   {% for d in downloads %}
   <tr>
-    <td class="title">{{ d.title }}<div class="sub">matched {{ d.matched_term }}{% if d.pub_date %} · posted {{ d.pub_date|localtime }}{% endif %}</div></td>
+    <td class="title">{{ d.title }}<div class="sub">{% if d.cleared_at %}cleared · {% endif %}matched {{ d.matched_term }}{% if d.pub_date %} · posted {{ d.pub_date|localtime }}{% endif %}</div></td>
     <td>{{ d.profile_name }}</td>
     <td>{{ d.indexer_name }}</td>
     <td class="nowrap">{{ d.size|size }}</td>
@@ -35,9 +41,9 @@
 </table>
 {% if pages > 1 %}
 <div class="pager">
-  {% if page > 1 %}<a class="btn" href="?status={{ status }}&q={{ q|urlencode }}&page={{ page - 1 }}">← Newer</a>{% endif %}
+  {% if page > 1 %}<a class="btn" href="?status={{ status }}&q={{ q|urlencode }}&cleared={{ cleared }}&page={{ page - 1 }}">← Newer</a>{% endif %}
   <span>Page {{ page }} of {{ pages }}</span>
-  {% if page < pages %}<a class="btn" href="?status={{ status }}&q={{ q|urlencode }}&page={{ page + 1 }}">Older →</a>{% endif %}
+  {% if page < pages %}<a class="btn" href="?status={{ status }}&q={{ q|urlencode }}&cleared={{ cleared }}&page={{ page + 1 }}">Older →</a>{% endif %}
 </div>
 {% endif %}
 {% endblock %}
